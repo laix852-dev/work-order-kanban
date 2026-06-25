@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工单看板 · 独立版</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; }
+.header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 24px; }
+.header h1 { font-size: 24px; margin-bottom: 8px; }
+.header .subtitle { opacity: 0.9; font-size: 14px; }
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.stat-card .label { font-size: 12px; color: #888; margin-bottom: 8px; }
+.stat-card .value { font-size: 28px; font-weight: 700; }
+.stat-card.p0 .value { color: #e74c3c; }
+.stat-card.p1 .value { color: #f39c12; }
+.stat-card.p2 .value { color: #3498db; }
+.stat-card.total .value { color: #667eea; }
+.ticket-list { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); overflow: hidden; }
+.ticket-list .list-header { padding: 16px 20px; border-bottom: 1px solid #eee; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.ticket-item { padding: 16px 20px; border-bottom: 1px solid #f0f0f0; display: flex; align-items: flex-start; gap: 12px; transition: background 0.2s; }
+.ticket-item:hover { background: #f8f9fa; }
+.ticket-item:last-child { border-bottom: none; }
+.priority-badge { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: white; flex-shrink: 0; }
+.priority-badge.p0 { background: #e74c3c; }
+.priority-badge.p1 { background: #f39c12; }
+.priority-badge.p2 { background: #3498db; }
+.priority-badge.p3 { background: #95a5a6; }
+.ticket-info { flex: 1; }
+.ticket-title { font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.ticket-id { font-size: 12px; color: #888; font-family: monospace; }
+.ticket-meta { font-size: 13px; color: #666; line-height: 1.5; }
+.ticket-meta .vendor { color: #667eea; }
+.status-badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+.status-resolved { background: #d4edda; color: #155724; }
+.status-in_progress { background: #fff3cd; color: #856404; }
+.status-pending { background: #f8d7da; color: #721c24; }
+.status-closed { background: #e2e3e5; color: #383d41; }
+.update-time { text-align: center; padding: 20px; color: #888; font-size: 12px; }
+.empty { text-align: center; padding: 60px; color: #888; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>📋 工单看板</h1>
+  <div class="subtitle">独立部署 · 实时同步</div>
+</div>
+<div class="container">
+  <div class="stats" id="stats"></div>
+  <div class="ticket-list">
+    <div class="list-header">
+      <span>工单列表</span>
+      <span id="count"></span>
+    </div>
+    <div id="ticketList"></div>
+  </div>
+  <div class="update-time" id="updateTime"></div>
+</div>
+<script>
+const PRIORITY_MAP = { P0: 'p0', P1: 'p1', P2: 'p2', P3: 'p3' };
+const STATUS_MAP = {
+  resolved: 'status-resolved',
+  in_progress: 'status-in_progress',
+  pending: 'status-pending',
+  closed: 'status-closed',
+  open: 'status-in_progress'
+};
+const STATUS_LABEL = {
+  resolved: '已完结',
+  in_progress: '进行中',
+  pending: '待处理',
+  closed: '已关闭',
+  open: '进行中'
+};
+
+async function loadTickets() {
+  try {
+    const res = await fetch('tickets.json?v=' + Date.now());
+    const data = await res.json();
+    render(data);
+  } catch (e) {
+    document.getElementById('ticketList').innerHTML = 
+      '<div class="empty">加载失败，请稍后刷新重试</div>';
+  }
+}
+
+function render(data) {
+  const tickets = data.tickets || [];
+  const stats = { total: tickets.length, p0: 0, p1: 0, p2: 0, p3: 0 };
+  tickets.forEach(t => {
+    if (t.priority === 'P0') stats.p0++;
+    else if (t.priority === 'P1') stats.p1++;
+    else if (t.priority === 'P2') stats.p2++;
+    else if (t.priority === 'P3') stats.p3++;
+  });
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat-card total"><div class="label">总工单</div><div class="value">${stats.total}</div></div>
+    <div class="stat-card p0"><div class="label">P0 紧急</div><div class="value">${stats.p0}</div></div>
+    <div class="stat-card p1"><div class="label">P1 重要</div><div class="value">${stats.p1}</div></div>
+    <div class="stat-card p2"><div class="label">P2 一般</div><div class="value">${stats.p2}</div></div>
+  `;
+
+  document.getElementById('count').textContent = `共 ${tickets.length} 条`;
+
+  if (tickets.length === 0) {
+    document.getElementById('ticketList').innerHTML = '<div class="empty">暂无工单</div>';
+    return;
+  }
+
+  document.getElementById('ticketList').innerHTML = tickets.map(t => {
+    const statusClass = STATUS_MAP[t.status] || 'status-pending';
+    const statusLabel = STATUS_LABEL[t.status] || t.status;
+    const pClass = PRIORITY_MAP[t.priority] || 'p3';
+    return `
+      <div class="ticket-item">
+        <div class="priority-badge ${pClass}">${t.priority}</div>
+        <div class="ticket-info">
+          <div class="ticket-title">
+            ${t.title}
+            <span class="ticket-id">${t.id}</span>
+          </div>
+          <div class="ticket-meta">
+            <span class="vendor">${t.vendor || '未知供应商'}</span> · 
+            ${t.author || ''} · 
+            ${t.createdDate || ''}
+            ${t.progress ? '<br/>📝 ' + t.progress : ''}
+          </div>
+        </div>
+        <span class="status-badge ${statusClass}">${statusLabel}</span>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('updateTime').textContent = 
+    '更新时间：' + new Date().toLocaleString('zh-CN') + '（每5分钟自动刷新）';
+}
+
+loadTickets();
+setInterval(loadTickets, 300000);
+</script>
+</body>
+</html>
